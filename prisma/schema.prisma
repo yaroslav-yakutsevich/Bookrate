@@ -1,0 +1,117 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum LibraryStatus {
+  WANT_TO_READ
+  READ
+}
+
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  email        String     @unique
+  passwordHash String
+  role         Role       @default(USER)
+  isBlocked    Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  reviews      Review[]
+  library      UserBook[]
+  createdBooks Book[]     @relation("BookCreatedBy")
+}
+
+model Author {
+  id        String   @id @default(cuid())
+  name      String
+  biography String?
+  /// Language the author writes in (ISO 639-1), used to favour Russian-language authors in "popular".
+  language  String?
+  createdAt DateTime @default(now())
+  books     Book[]
+
+  @@index([name])
+}
+
+model Genre {
+  id    String      @id @default(cuid())
+  name  String      @unique
+  books BookGenre[]
+}
+
+model Book {
+  id          String      @id @default(cuid())
+  authorId    String
+  title       String
+  description String?
+  isbn        String?
+  coverUrl    String?
+  publishedAt DateTime?
+  /// Language of this edition (ISO 639-1; "und" when unknown).
+  language    String      @default("ru")
+  /// Indicative retail price range in Belarus, BYN. Both set or both empty.
+  priceMinByn Decimal?    @db.Decimal(10, 2)
+  priceMaxByn Decimal?    @db.Decimal(10, 2)
+  source      String      @default("manual")
+  externalId  String?
+  createdById String?
+  createdAt   DateTime    @default(now())
+  author      Author      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdBy   User?       @relation("BookCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  genres      BookGenre[]
+  reviews     Review[]
+  library     UserBook[]
+
+  @@unique([source, externalId])
+  @@index([authorId])
+  @@index([title])
+}
+
+model BookGenre {
+  bookId  String
+  genreId String
+  book    Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  genre   Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, genreId])
+  @@index([genreId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  rating    Float
+  text      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
+
+model UserBook {
+  id        String        @id @default(cuid())
+  userId    String
+  bookId    String
+  status    LibraryStatus
+  addedAt   DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
